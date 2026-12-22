@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [v1.1.0] - 2026-12-22
 
 ### Added
  - Workpackages: the `start` and `end` of an allocation can be a day, `YYYY-MM-DD`, as well as a month, `YYYY-MM`. A month is the whole of it, so a start is its first day and an end is its last. A part month counts by the working days (Monday to Friday) of it the allocation covers, as a fraction of the working days in the month, so four weeks is about one month of effort wherever it falls.
