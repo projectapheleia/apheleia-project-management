@@ -1,0 +1,38 @@
+# Only two dates in this plan are fixed: the start of Project Platform and its first milestone.
+# Every other date follows from them, so moving either moves the whole plan.
+#
+# A relative date names a date and can move it by days, weeks, months or years:
+#   <milestone>.<date|start|end>             a milestone of the same project
+#   <project>:<milestone>.<date|start|end>   a milestone of another project
+#   <project>:<start|end>                    the start or end of a project
+#   <start|end>                              the other date of the same project, milestone or allocation
+type: "projects_definitions"
+data:
+  - project: "Project Platform"
+    start: "2027-01-04"
+    # The project ends when its last milestone is due
+    end: "M3.date"
+    description: "Platform the product is built on"
+    milestones:
+        - milestone: "M1"
+          date: "2027-03-26"
+        - milestone: "M2"
+          date: "M1.date + 12 weeks"
+        - milestone: "M3"
+          date: "M2.date + 8 weeks"
+
+  - project: "Project Product"
+    # Starts once the platform has been reviewed, and runs for a year
+    start: "Project Platform:M1.date + 1 week"
+    end: "start + 1 year"
+    description: "Product, which follows the platform"
+    milestones:
+        - milestone: "M1"
+          date: "Project Product:start + 8 weeks"
+        # Beta testing needs the platform release
+        - milestone: "M2"
+          start: "Project Platform:M3.date"
+          end: "start + 10 weeks"
+        # Released by the end of the project
+        - milestone: "M3"
+          date: "Project Product:end - 2 weeks"

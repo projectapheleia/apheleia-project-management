@@ -1,0 +1,17 @@
+# The workpackages of Project Beta. A reference shares a workpackage defined elsewhere with this project.
+# It gives the name of the workpackage and its own project, and nothing else is needed.
+type: "workpackages_definitions"
+data:
+  - reference: "Shared Library"
+    project: "Project Beta"
+    # The milestone the work is needed for in this project. Without it, the milestone of the definition (M1) is used
+    milestone: "M2"
+
+  - workpackage: "Beta Only"
+    project: "Project Beta"
+    description: "Only Project Beta: 3 mm"
+    allocations:
+        - start: "2027-01"
+          end: "2027-03"
+          resource: "Daffy Duck"
+          allocation: 1.0

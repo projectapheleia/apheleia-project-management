@@ -1,0 +1,28 @@
+# Work allocated outside the dates of its project:
+#   WARNING : workpackage Early Start starts 2026-12-01, before project Project Alpha starts (2027-01-04)
+#   WARNING : workpackage Late Finish ends 2027-08-31, after project Project Alpha ends (2027-06-30)
+type: "workpackages_definitions"
+data:
+  - workpackage: "Early Start"
+    project: "Project Alpha"
+    allocations:
+        - start: "2026-12"
+          end: "2027-02"
+          resource: "Mickey Mouse"
+          allocation: 1.0
+
+  - workpackage: "Late Finish"
+    project: "Project Alpha"
+    allocations:
+        - start: "2027-05"
+          end: "2027-08"
+          resource: "Daffy Duck"
+          allocation: 1.0
+
+  - workpackage: "Within Project"
+    project: "Project Alpha"
+    allocations:
+        - start: "2027-03"
+          end: "2027-04"
+          resource: "Daffy Duck"
+          allocation: 0.5

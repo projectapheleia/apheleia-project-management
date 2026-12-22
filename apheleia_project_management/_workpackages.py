@@ -7,6 +7,7 @@ import plotly.graph_objects as go
 from ._burn import add_burnchart, workpackage_allocation
 from ._charts import INK, SCALES, aggregate_by_period, color_map, gantt, stacked_bar
 from ._containers import Container, containers
+from ._dates import offset, parse_relative, project_dates
 from ._tasks import (
     MISSING,
     TASK_ESTIMATE_HELP,
@@ -18,7 +19,19 @@ from ._tasks import (
     task_summary_stats,
     task_summary_table,
 )
-from ._utils import DAYS_PER_MONTH, format_months, parse_effort, smart_date_converter, today_markers, with_columns
+from ._utils import (
+    DAYS_PER_MONTH,
+    allocation_date,
+    allocation_months,
+    format_months,
+    month_shares,
+    parse_effort,
+    smart_date_converter,
+    today_markers,
+    warn,
+    with_columns,
+    working_days,
+)
 
 OUTSIDE = '<span class="badge badge-missing">OUTSIDE MILESTONE</span>'
 """ Shown against a workpackage whose dates do not fall within its milestone """
@@ -61,6 +74,237 @@ TASK_EFFORT_HELP = ("Compares the tasks of each workpackage with the workpackage
                     "OVER ESTIMATE when its task estimates add up to more than its own estimate. Tasks with no estimate add "
                     "nothing to the task estimates, so these are counted. Workpackages with no tasks cannot be checked.")
 """ Hover guidance for the task effort tables """
+
+ALLOCATION_FIELDS = ("start", "end", "resource", "allocation")
+""" Fields every allocation of a workpackage must give """
+
+def parse_allocation(value, where : str) -> float:
+    """
+    Convert the allocation given for a resource to a fraction of full time
+
+    An allocation is a number from 0 to 1, where 1.0 is full time, or a percentage written with a percent sign,
+    e.g. ``"50%"``. A number above 1 is rejected rather than read as a percentage or as several people, since it
+    cannot be told which was meant.
+
+    :param value: Allocation as given in the input file
+    :param where: What the allocation belongs to, for error messages
+    :type where: str
+    :return: Fraction of full time, from 0 to 1
+    :rtype: float
+    :raises ValueError: If the allocation is not a number or is out of range
+    """
+
+    hint = 'An allocation is a fraction of full time from 0 to 1, e.g. 0.5, or a percentage, e.g. "50%"'
+    number, percentage = None, False
+    if isinstance(value, str):
+        text = value.strip()
+        percentage = text.endswith("%")
+        try:
+            number = float(text.rstrip("%").strip())
+        except ValueError:
+            number = None
+    elif isinstance(value, (int, float)) and not isinstance(value, bool):
+        number = float(value)
+
+    if number is None or pd.isna(number):
+        raise ValueError(f"{where} has an invalid allocation: {value!r}. {hint}")
+    if percentage:
+        if not 0 <= number <= 100:
+            raise ValueError(f"{where} has an allocation of {value!r}, which is not between 0% and 100%. {hint}")
+        return number / 100
+    if not 0 <= number <= 1:
+        raise ValueError(f"{where} has an allocation of {value!r}, which is not between 0 and 1. {hint}")
+    return number
+
+REFERENCE_FIELDS = ("reference", "project", "milestone")
+""" Fields a reference to a workpackage can give """
+
+NO_ALLOCATIONS = "No resources have been allocated to this workpackage yet."
+""" Shown in place of the charts of a workpackage that has no allocations """
+
+def project_list(definition : dict, where : str) -> list:
+    """
+    The projects a workpackage definition or a reference to one names
+
+    :param definition: Workpackage definition or reference
+    :type definition: dict
+    :param where: What the definition is, for error messages
+    :type where: str
+    :return: Names of the projects, in the order given
+    :rtype: list
+    :raises ValueError: If there is no project, or a list of projects is empty or names one twice
+    """
+
+    projects = definition.get("project")
+    if isinstance(projects, list):
+        if not projects:
+            raise ValueError(f"{where} has an empty list of projects")
+        repeated = sorted({str(p) for p in projects if projects.count(p) > 1})
+        if repeated:
+            raise ValueError(f"{where} lists a project more than once: {', '.join(repeated)}")
+        return list(projects)
+    if projects is None or (isinstance(projects, float) and pd.isna(projects)) or str(projects).strip() == "":
+        raise ValueError(f"{where} has no project")
+    return [projects]
+
+def merge_references(definitions : list[dict]) -> tuple[list[dict], dict]:
+    """
+    Add the projects that refer to a workpackage to its definition
+
+    A workpackage is defined once, for the project or projects it names. Another project shares it with a reference:
+    an entry with ``reference`` in place of ``workpackage``, naming the workpackage, and its own ``project``. A
+    reference can give the ``milestone`` the workpackage works towards in its project, which is otherwise the
+    milestone of the definition.
+
+    :param definitions: Workpackage definitions and references
+    :type definitions: list[dict]
+    :return: The definitions, each with every project that shares it, and the milestone of each (workpackage, project)
+             given by a reference
+    :rtype: tuple[list[dict], dict]
+    :raises ValueError: If a reference is invalid or names a workpackage that is not defined
+    """
+
+    defined = [d for d in definitions if "reference" not in d]
+    projects = {d["workpackage"] : project_list(d, f"workpackage {d['workpackage']}") for d in defined}
+    milestones = {}
+
+    for r in definitions:
+        if "reference" not in r:
+            continue
+        name = r["reference"]
+        where = f"reference to workpackage {name}"
+        unexpected = sorted(set(r) - set(REFERENCE_FIELDS))
+        if unexpected:
+            raise ValueError(f"{where} has unexpected fields: {', '.join(unexpected)}. A reference shares a workpackage "
+                             f"defined elsewhere with another project. Expected fields are: {', '.join(REFERENCE_FIELDS)}")
+        if name not in projects:
+            raise ValueError(f"{where}: no workpackage of that name is defined")
+        for project in project_list(r, where):
+            if project in projects[name]:
+                raise ValueError(f"workpackage {name} is given project {project} more than once")
+            projects[name].append(project)
+            if r.get("milestone") is not None:
+                milestones[(name, project)] = r["milestone"]
+
+    merged = [{**d, "project" : projects[d["workpackage"]] if len(projects[d["workpackage"]]) > 1 else projects[d["workpackage"]][0]}
+              for d in defined]
+    return merged, milestones
+
+def allocation_days(allocation : dict, home : (str | None), where : str) -> dict:
+    """
+    First and last day of an allocation
+
+    The start and end are each a month, a day (see allocation_date) or a relative date: a milestone or the start or
+    end of a project, or the other date of the allocation, e.g. ``start + 4 weeks`` for an end. See parse_relative.
+
+    :param allocation: Allocation as given in the input
+    :type allocation: dict
+    :param home: Project of the workpackage, or None if it is shared by several
+    :type home: str | None
+    :param where: What the allocation is, for error messages
+    :type where: str
+    :return: Dictionary with the start and end days
+    :rtype: dict
+    :raises ValueError: If a date cannot be read
+    """
+
+    days = {}
+
+    def day(k, chain=()):
+        if k in days:
+            return days[k]
+        value = allocation[k]
+        relative = parse_relative(value)
+        if relative is None or (relative["ref"] is None and relative["field"] == "date"):
+            try:
+                days[k] = allocation_date(value, last=(k == "end"))
+            except (ValueError, TypeError) as e:
+                raise ValueError(f"{where} has {k} {value!r}, which is not a date. Use YYYY-MM for a whole month, YYYY-MM-DD "
+                                 f"for a day, or a relative date such as 'M1.date - 4 weeks'") from e
+        elif relative["ref"] is None:
+            # The other date of this allocation
+            if relative["field"] == k or relative["field"] in chain:
+                raise ValueError(f"{where} has {'an end' if k == 'end' else 'a ' + k} that depends on itself")
+            days[k] = offset(day(relative["field"], (*chain, k)), relative).normalize()
+        else:
+            days[k] = project_dates().lookup(relative, home, where).normalize()
+        return days[k]
+
+    return {k : day(k) for k in ("start", "end")}
+
+def resolve_allocations(definitions : list[dict]) -> list[dict]:
+    """
+    Check the allocations of every workpackage and put them in the form the report works with
+
+    The start and end of each allocation become its first and last day (see allocation_days) and its allocation a
+    fraction of full time (see parse_allocation). A workpackage can belong to several projects. Its allocations are
+    then shared equally between the projects, so that the resource is counted once however many projects share the
+    work. A workpackage need not have any allocations yet.
+
+    :param definitions: Workpackage definitions, with every project of each, see merge_references
+    :type definitions: list[dict]
+    :return: Copy of the definitions with the allocations resolved
+    :rtype: list[dict]
+    :raises ValueError: If an allocation is invalid
+    """
+
+    resolved = []
+    for d in definitions:
+        name = d.get("workpackage")
+        allocations = d.get("allocations")
+        if allocations is None or (isinstance(allocations, float) and pd.isna(allocations)):
+            allocations = []
+        if not isinstance(allocations, list) or not all(isinstance(a, dict) for a in allocations):
+            raise ValueError(f"workpackage {name} allocations must be a list of allocations, each with: {', '.join(ALLOCATION_FIELDS)}")
+
+        projects = d["project"] if isinstance(d["project"], list) else [d["project"]]
+        home = projects[0] if len(projects) == 1 else None
+
+        rows = []
+        for i, a in enumerate(allocations, start=1):
+            where = f"workpackage {name} allocation {i}"
+            missing = [k for k in ALLOCATION_FIELDS if a.get(k) is None]
+            if missing:
+                raise ValueError(f"{where} has no {' or '.join(missing)}. Every allocation needs: {', '.join(ALLOCATION_FIELDS)}")
+
+            days = allocation_days(a, home, where)
+            if days["end"] < days["start"]:
+                raise ValueError(f"{where} ends ({days['end']:%Y-%m-%d}) before it starts ({days['start']:%Y-%m-%d})")
+
+            if working_days(days["start"], days["end"]) == 0:
+                warn(f"{where} ({days['start']:%Y-%m-%d} to {days['end']:%Y-%m-%d}) covers no working days, so it counts no effort")
+
+            rows.append({**a, **days, "allocation" : parse_allocation(a["allocation"], where) / len(projects)})
+
+        # A project that is not defined has no page, so the workpackage would be missing from the report of any project
+        for project in projects:
+            if not project_dates().defined(project):
+                warn(f"workpackage {name} belongs to project {project}, which is not defined")
+
+        # Work planned outside the dates of a project it belongs to is probably a mistake
+        if rows:
+            first, last = min(r["start"] for r in rows), max(r["end"] for r in rows)
+            for project in projects:
+                start, end = project_dates().span(project)
+                if start is not None and first < start:
+                    warn(f"workpackage {name} starts {first:%Y-%m-%d}, before project {project} starts ({start:%Y-%m-%d})")
+                if end is not None and last > end:
+                    warn(f"workpackage {name} ends {last:%Y-%m-%d}, after project {project} ends ({end:%Y-%m-%d})")
+
+        resolved.append({**d, "allocations" : rows})
+    return resolved
+
+def staffed(summary_df : pd.DataFrame) -> pd.DataFrame:
+    """
+    The workpackages that have allocations, and so dates
+
+    :param summary_df: One row per workpackage
+    :type summary_df: pd.DataFrame
+    :return: The rows with a start date
+    :rtype: pd.DataFrame
+    """
+
+    return summary_df[pd.to_datetime(summary_df["start"], errors="coerce").notna()]
 
 class Workpackage(Container):
 
@@ -120,27 +364,27 @@ class Workpackage(Container):
 
         # Timeline of the workpackage and its tasks
         tab = self.html.add_tab("Timeline")
-        tab.add_chart("Workpackage Timeline", gantt(
-                                                        checked,
-                                                        "",
-                                                        ("start", "Start Date"),
-                                                        ("end", "End Date"),
-                                                        ("workpackage", "Workpackage Name"),
-                                                        markers=today_markers(),
-                                                        description="description",
-                                                        link_key="workpackage",
-                                                        milestones=("milestone", "milestone date"),
-                                                    )
-        )
+        has_allocations = not self.imported_df.empty
+        if has_allocations:
+            tab.add_chart("Workpackage Timeline", gantt(
+                                                            checked,
+                                                            "",
+                                                            ("start", "Start Date"),
+                                                            ("end", "End Date"),
+                                                            ("workpackage", "Workpackage Name"),
+                                                            markers=today_markers(),
+                                                            description="description",
+                                                            link_key="workpackage",
+                                                            milestones=("milestone", "milestone date"),
+                                                        )
+            )
+        else:
+            tab.add_paragraph("Workpackage Timeline", NO_ALLOCATIONS + " Its dates are those of its allocations.")
         if tasks_df is not None:
-            tab.add_chart("Task Timeline", create_task_timeline(tasks_df,
-                                                                markers={
-                                                                            **today_markers(),
-                                                                            "Workpackage Start" : wp_start,
-                                                                            "Workpackage End" : wp_end,
-                                                                        }
-                                                                )
-                        )
+            markers = today_markers()
+            if has_allocations:
+                markers |= {"Workpackage Start" : wp_start, "Workpackage End" : wp_end}
+            tab.add_chart("Task Timeline", create_task_timeline(tasks_df, markers=markers))
 
         # Burndown and burnup of the tasks, forecast at the rate the workpackage is allocated
         tab = self.html.add_tab("Burnchart")
@@ -152,7 +396,10 @@ class Workpackage(Container):
 
         # Add Resource allocation stacked bar to html
         tab = self.html.add_tab("Allocations")
-        tab.add_chart("Workpackage Allocations", create_allocation_chart(self.imported_df, "allocations.resource"))
+        if has_allocations:
+            tab.add_chart("Workpackage Allocations", create_allocation_chart(self.imported_df, "allocations.resource"))
+        else:
+            tab.add_paragraph("Workpackage Allocations", NO_ALLOCATIONS)
 
         # Progress of each task
         if tasks_df is not None:
@@ -202,33 +449,38 @@ class WorkPackages(Container):
                     "estimate"
                 ]
 
-        self.check_definitions(definitions, "workpackage")
+        # A reference shares a workpackage defined elsewhere with another project
+        definitions, milestones = merge_references(self.check_references(definitions))
 
         # No workpackages defined
+        summary_columns = ["workpackage", "project", "start", "end", "resources", "effort", "description", "milestone", "estimate"]
         if not definitions:
             self.imported_df = pd.DataFrame(columns=columns)
-            self.summary_df = pd.DataFrame(columns=["workpackage", "project", "start", "end", "resources", "effort", "description", "milestone", "estimate"])
+            self.summary_df = pd.DataFrame(columns=summary_columns)
             return
 
         # Estimates in man-months, so that every report page uses the same parsed value
         estimates = {d["workpackage"] : parse_estimate(d.get("estimate"), d["workpackage"]) for d in definitions}
 
-        # Every workpackage needs at least one allocation
-        for d in definitions:
-            if not d.get("allocations"):
-                raise ValueError(f"workpackage {d.get('workpackage')} has no allocations")
+        # The dates of the allocations become days and their allocations fractions of full time, shared between the
+        # projects of a workpackage that has several
+        definitions = resolve_allocations(definitions)
 
-        all_top_level_keys = {key for d in definitions for key in d.keys()}
-        meta_cols = [k for k in all_top_level_keys if k != "allocations"]
+        # Fields of the definitions. A workpackage with no allocations has no rows below, so they are checked here
+        fields = pd.DataFrame([{k : v for k, v in d.items() if k != "allocations"} for d in definitions])
+        self.validate_data(fields, pd.DataFrame(columns=columns))
 
-        # Convert new data to dataframe
-        self.imported_df = pd.json_normalize(
-                                                definitions,
-                                                record_path=["allocations"],
-                                                meta=meta_cols,
-                                                record_prefix="allocations.",
-                                                errors="ignore"
-        )
+        # Convert new data to dataframe: one row per allocation
+        if any(d["allocations"] for d in definitions):
+            self.imported_df = pd.json_normalize(
+                                                    definitions,
+                                                    record_path=["allocations"],
+                                                    meta=[k for k in fields.columns],
+                                                    record_prefix="allocations.",
+                                                    errors="ignore"
+            )
+        else:
+            self.imported_df = pd.DataFrame(columns=columns)
 
         # Columns with lists
         columns_with_lists = [
@@ -239,11 +491,30 @@ class WorkPackages(Container):
             self.imported_df = self.imported_df.explode(col)
 
         # Create a summary dataframe
-        df = pd.DataFrame(columns=columns)
-        self.validate_data(self.imported_df, df)
-        df = with_columns(self.imported_df, columns)[columns]
-        self.summary_df = summarize_df(df)
-        self.summary_df["estimate"] = self.summary_df["workpackage"].map(estimates).astype(float)
+        self.validate_data(self.imported_df, pd.DataFrame(columns=columns))
+        self.imported_df = with_columns(self.imported_df, columns)
+        frames = [summarize_df(self.imported_df[columns])] if not self.imported_df.empty else []
+
+        # Workpackages with no allocations yet have no dates, resources or effort
+        unstaffed = [{"workpackage" : d["workpackage"], "project" : p, "start" : pd.NaT, "end" : pd.NaT, "resources" : [],
+                      "effort" : 0.0, "description" : d.get("description"), "milestone" : d.get("milestone")}
+                     for d in definitions if not d["allocations"]
+                     for p in (d["project"] if isinstance(d["project"], list) else [d["project"]])]
+        if unstaffed:
+            frame = pd.DataFrame(unstaffed)
+            for col in ("start", "end"):
+                frame[col] = pd.to_datetime(frame[col])
+            frames.append(frame)
+        self.summary_df = pd.concat(frames, ignore_index=True).sort_values(["workpackage", "project"], kind="stable").reset_index(drop=True)
+
+        # A reference can give the milestone the workpackage works towards in its own project
+        for df in (self.summary_df, self.imported_df):
+            given = pd.Series([milestones.get(k) for k in zip(df["workpackage"], df["project"], strict=True)], index=df.index, dtype=object)
+            df["milestone"] = given.where(given.notna(), df["milestone"])
+
+        # The estimate of a workpackage shared by several projects is shared equally between them, like its allocations
+        projects = self.summary_df.groupby("workpackage")["project"].transform("size")
+        self.summary_df["estimate"] = self.summary_df["workpackage"].map(estimates).astype(float) / projects
 
         # Create child projects
         for p in definitions:
@@ -251,6 +522,25 @@ class WorkPackages(Container):
             self.children[name] = Workpackage(name, self.path)
             self.children[name].imported_df = self.imported_df[self.imported_df["workpackage"] == name]
             self.children[name].summary_df = self.summary_df[self.summary_df["workpackage"] == name]
+
+    def check_references(self, definitions : list[dict]) -> list[dict]:
+        """
+        Check every definition is a workpackage or a reference to one, with a name, and no workpackage is defined twice
+
+        :param definitions: Workpackage definitions and references
+        :type definitions: list[dict]
+        :return: The definitions
+        :rtype: list[dict]
+        """
+
+        for d in definitions:
+            if "reference" in d and "workpackage" in d:
+                raise ValueError(f"workpackage {d['workpackage']} also has a reference ({d['reference']}). Give workpackage "
+                                 f"to define a workpackage, or reference to share one defined elsewhere with another project")
+            if "reference" in d and (d["reference"] is None or str(d["reference"]).strip() == ""):
+                raise ValueError(f"reference to a workpackage does not name it: {d}")
+        self.check_definitions([d for d in definitions if "reference" not in d], "workpackage")
+        return definitions
 
     def export_html(self) -> None:
         """
@@ -265,10 +555,17 @@ class WorkPackages(Container):
             super().export_html()
             return
 
-        # Add Timeline to html
+        # Add Timeline to html. Workpackages with no allocations have no dates to draw
         tab = self.html.add_tab("Timelines")
+        if self.imported_df.empty:
+            tab.add_paragraph("Workpackage Timelines", "No resources have been allocated to any workpackage yet.")
+            tab = self.html.add_tab("Workpackages")
+            tab.add_table("Workpackages", workpackage_table(self.summary_df), help=MILESTONE_HELP + " " + ESTIMATE_HELP, units=True)
+            tab.add_table("Task Effort", task_effort_table(self.summary_df), help=TASK_EFFORT_HELP, units=True)
+            super().export_html()
+            return
         tab.add_chart("Workpackage Timelines", gantt(
-                                                        check_milestones(self.summary_df),
+                                                        check_milestones(staffed(self.summary_df)),
                                                         "",
                                                         ("start", "Start Date"),
                                                         ("end", "End Date"),
@@ -296,7 +593,7 @@ def check_milestones(summary_df : pd.DataFrame) -> pd.DataFrame:
     Check each workpackage falls within the range of its milestone
 
     A workpackage must end by the date of its milestone; starting early is fine. Allocations are
-    in whole months so the comparison is made to the month.
+    compared to the month, so a workpackage that ends later in the month of its milestone is within it.
     A workpackage with a milestone that the project has not dated cannot be checked and is
     also flagged. Workpackages with no milestone are not checked.
 
@@ -331,8 +628,14 @@ def check_milestones(summary_df : pd.DataFrame) -> pd.DataFrame:
         ranges.append(f"by {end.date()}")
         dates.append(end)
 
+        # A workpackage with no allocations has no dates to check
+        if pd.isna(r.end):
+            checks.append("No allocations")
+            outside.append(False)
+            continue
+
         problems = []
-        if pd.notna(r.end) and r.end.to_period("M") > end.to_period("M"):
+        if r.end.to_period("M") > end.to_period("M"):
             problems.append(f"ends {r.end:%Y-%m}, after {milestone} ({end:%Y-%m})")
 
         checks.append(f"{OUTSIDE} {'; '.join(problems)}" if problems else WITHIN)
@@ -360,6 +663,21 @@ def parse_estimate(value, workpackage : str = "") -> (float | None):
     """
 
     return parse_effort(value, f"workpackage {workpackage} estimate {value!r}")
+
+def project_count(workpackages : pd.Series) -> pd.Series:
+    """
+    Number of projects each workpackage belongs to: 1, or more for a workpackage given a list of projects
+
+    :param workpackages: Names of workpackages
+    :type workpackages: pd.Series
+    :return: Number of projects of each, with the same index
+    :rtype: pd.Series
+    """
+
+    index = containers.get("workpackages", {}).get("index")
+    if index is None or index.summary_df is None or index.summary_df.empty:
+        return pd.Series(1.0, index=workpackages.index)
+    return workpackages.map(index.summary_df.groupby("workpackage").size()).fillna(1).astype(float)
 
 def check_estimates(summary_df : pd.DataFrame) -> pd.DataFrame:
     """
@@ -413,7 +731,8 @@ def check_task_effort(summary_df : pd.DataFrame) -> pd.DataFrame:
 
     The task forecast (spent plus remaining, summed over the workpackage's tasks) is checked against the
     effort allocated to the workpackage, and the sum of the task estimates against the workpackage's
-    estimate, if it has one. Workpackages with no tasks are not checked.
+    estimate, if it has one. Workpackages with no tasks are not checked. The effort of the tasks of a
+    workpackage shared by several projects is shared equally between them, like its allocations and estimate.
 
     :param summary_df: One row per workpackage, with effort and estimate (NaN for none) columns, in man-months
     :type summary_df: pd.DataFrame
@@ -442,8 +761,9 @@ def check_task_effort(summary_df : pd.DataFrame) -> pd.DataFrame:
     totals = df[["workpackage"]].join(totals, on="workpackage").drop(columns="workpackage").astype(float).fillna(0)
     df["tasks"] = totals["tasks"].astype(int)
     df["no_estimate"] = totals["no_estimate"].astype(int)
+    shared = project_count(df["workpackage"])
     for column in ("task_estimates", "task_forecast", "task_spent"):
-        df[column] = totals[column] / DAYS_PER_MONTH
+        df[column] = totals[column] / DAYS_PER_MONTH / shared
 
     has_tasks = df["tasks"] > 0
     allocated = df["effort"].astype(float)
@@ -564,11 +884,12 @@ def summarize_df(df : pd.DataFrame) -> pd.DataFrame:
     :rtype: pd.DataFrame
     """
 
-    # Effort of each allocation is the fraction of a person x the number of months, inclusive
+    # Effort of each allocation is the fraction of a person x the number of months, counting a part month by the
+    # working days of it the allocation covers
     df = df.copy()
     start = pd.to_datetime(df["allocations.start"])
     end = pd.to_datetime(df["allocations.end"])
-    months = (end.dt.year - start.dt.year) * 12 + (end.dt.month - start.dt.month) + 1
+    months = pd.Series([allocation_months(s, e) for s, e in zip(start, end, strict=True)], index=df.index, dtype=float)
     df["allocations.allocation"] = df["allocations.allocation"].astype(float) * months
 
     # Define the aggregation rules
@@ -633,11 +954,14 @@ def create_allocation_chart(df : pd.DataFrame, groupby : str, available : pd.Dat
     # Create a month column and explode it based on allocation start-end
     df = df.copy()
     df['month'] = df.apply(get_month_range, axis=1)
+    df['_shares'] = [dict(month_shares(s, e)) for s, e in zip(df['allocations.start'], df['allocations.end'], strict=True)]
     df_monthly = df.explode('month')
 
-    # Zero out values not within range
-    mask = (df_monthly['month'] < pd.to_datetime(df_monthly['allocations.start'])) | (df_monthly['month'] > pd.to_datetime(df_monthly['allocations.end']))
-    df_monthly.loc[mask, 'allocations.allocation'] = 0
+    # Effort in each month is the allocation x the share of the month it covers, and nothing in the padding months
+    df_monthly['allocations.allocation'] = [
+        float(allocation) * shares.get(month, 0.0)
+        for allocation, shares, month in zip(df_monthly['allocations.allocation'], df_monthly['_shares'], df_monthly['month'], strict=True)
+    ]
 
     # Group by month and name to ensure overlapping entries are summed
     df_plot = df_monthly.groupby(['month', groupby], as_index=False)['allocations.allocation'].sum()
@@ -704,4 +1028,7 @@ __all__ = [
     "workpackages_over_task_effort",
     "workpackages_outside_milestone",
     "create_allocation_chart",
+    "staffed",
+    "merge_references",
+    "NO_ALLOCATIONS",
 ]

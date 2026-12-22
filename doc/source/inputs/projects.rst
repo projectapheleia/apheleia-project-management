@@ -24,10 +24,10 @@ Fields
      - Name of the project
    * - ``start``
      - No
-     - Project start date
+     - Project start date, ``YYYY-MM-DD`` or a relative date, see below
    * - ``end``
      - No
-     - Project end date
+     - Project end date, ``YYYY-MM-DD`` or a relative date, see below
    * - ``description``
      - No
      - Description of the project
@@ -75,6 +75,30 @@ date such as ``"2026-03-31"`` or relative to another milestone of the project, s
 
 See :doc:`milestones` for milestones with a due date, windows, relative dates, how milestones appear in the report \
 and the mistakes that are caught.
+
+Relative start and end
+----------------------
+
+The ``start`` and ``end`` of a project can be relative dates, like the dates of its milestones:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 60
+
+   * - Written as
+     - Means
+   * - ``end: "M3.date"``
+     - The project ends when its own milestone M3 is due
+   * - ``end: "start + 1 year"``
+     - The project ends a year after it starts
+   * - ``start: "Project Platform:M1.date + 1 week"``
+     - The project starts a week after M1 of Project Platform
+   * - ``end: "Project Platform:end"``
+     - The project ends when Project Platform does
+
+A start or end that is neither a date nor a relative date, and a project that ends before it starts, stop the \
+report with an ``ERROR :``. A milestone dated before the project starts or after it ends is reported with a \
+``WARNING :`` and the report is still produced. See :doc:`milestones` for how relative dates are written.
 
 Example
 -------

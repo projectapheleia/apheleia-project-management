@@ -1,0 +1,17 @@
+# Error case: A relative date referring to a milestone another project does not have
+# The report must fail with an error containing: is not a milestone of project Project Other
+type: "projects_definitions"
+data:
+  - project: "Project Other"
+    start: "2026-01-01"
+    end: "2027-01-01"
+    milestones:
+      - milestone: "M1"
+        date: "2026-06-30"
+
+  - project: "Project Errors"
+    start: "2026-01-01"
+    end: "2027-01-01"
+    milestones:
+      - milestone: "M1"
+        date: "Project Other:M2.date + 1 month"

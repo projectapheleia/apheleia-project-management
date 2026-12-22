@@ -1,0 +1,24 @@
+type: "projects_definitions"
+data:
+  - project: "Project Alpha"
+    start: "2027-01-01"
+    end: "2027-12-31"
+    milestones:
+        - milestone: "M1"
+          date: "2027-04-30"
+
+  - project: "Project Beta"
+    start: "2027-01-01"
+    end: "2027-12-31"
+    milestones:
+        - milestone: "M1"
+          date: "2027-06-30"
+        - milestone: "M2"
+          date: "2027-03-31"
+
+  - project: "Project Gamma"
+    start: "2027-01-01"
+    end: "2027-12-31"
+    milestones:
+        - milestone: "M1"
+          date: "2027-02-26"

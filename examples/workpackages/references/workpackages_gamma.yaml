@@ -1,0 +1,6 @@
+# The workpackages of Project Gamma. It needs the shared library for its M1, which is before the work ends,
+# so the workpackage is marked OUTSIDE MILESTONE in Project Gamma only.
+type: "workpackages_definitions"
+data:
+  - reference: "Shared Library"
+    project: "Project Gamma"

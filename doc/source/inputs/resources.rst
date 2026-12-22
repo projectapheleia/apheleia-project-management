@@ -95,6 +95,11 @@ Add ``availability`` to say what percentage of their time a resource can give. I
 
 Any number from ``0`` to ``100`` can be used, including decimals such as ``37.5``. Writing ``"60%"`` also works.
 
+.. note::
+
+   Availability is a percentage, while the ``allocation`` of a :doc:`workpackage <workpackages>` is a fraction \
+   from ``0`` to ``1``. Written with a percent sign, e.g. ``"60%"``, a value means the same in either.
+
 .. _resource-periods:
 
 When availability changes: periods

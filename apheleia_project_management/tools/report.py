@@ -7,7 +7,7 @@ from pathlib import Path
 import pandas as pd
 
 from apheleia_project_management import create_containers, export_to_html, import_from_yaml
-from apheleia_project_management._utils import set_today
+from apheleia_project_management._utils import set_today, warnings
 
 
 def parse_today(value : (str | None)) -> (pd.Timestamp | None):
@@ -59,8 +59,11 @@ def main():
         sys.exit(1)
 
     if args.check:
-        counts = ", ".join(f"{len(v)} {k}" for k, v in data.items() if k not in ("format", "themes"))
-        print(f"OK : input checked, no problems found ({counts})")
+        # A reference adds a project to a workpackage defined elsewhere, so it is not counted as a workpackage
+        counts = ", ".join(f"{sum('reference' not in d for d in v)} {k}" for k, v in data.items() if k not in ("format", "themes"))
+        found = len(warnings())
+        problems = "no problems found" if not found else f"no errors found, {found} warning{'s' if found != 1 else ''}"
+        print(f"OK : input checked, {problems} ({counts})")
         return
 
     # Export HTML

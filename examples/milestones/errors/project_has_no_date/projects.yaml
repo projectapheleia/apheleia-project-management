@@ -1,0 +1,10 @@
+# Error case: A relative date referring to the end of a project that has none
+# The report must fail with an error containing: which has no date
+type: "projects_definitions"
+data:
+  - project: "Project Other"
+    start: "2026-01-01"
+
+  - project: "Project Errors"
+    start: "2026-01-01"
+    end: "Project Other:end"

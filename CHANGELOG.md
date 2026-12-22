@@ -1,5 +1,39 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+ - Workpackages: the `start` and `end` of an allocation can be a day, `YYYY-MM-DD`, as well as a month, `YYYY-MM`. A month is the whole of it, so a start is its first day and an end is its last. A part month counts by the working days (Monday to Friday) of it the allocation covers, as a fraction of the working days in the month, so four weeks is about one month of effort wherever it falls.
+ - Workpackages: `project` can be a list of names, for a workpackage shared by several projects. Its allocations, its estimate and the effort of its tasks are shared equally between the projects, so a resource is counted once however many projects share the work.
+ - Workpackages: an `allocation` can be written as a percentage with a percent sign, e.g. `"50%"`, as the availability of a resource can.
+ - Workpackages: invalid allocations are reported as errors: an allocation above 1 or that is not a number, a percentage outside 0% to 100%, a missing `start`, `end`, `resource` or `allocation`, a date that cannot be read or is text in any form other than `YYYY-MM` or `YYYY-MM-DD` (`"March 2027"` could be a day or a whole month), an end before its start, and a list of projects that is empty or names a project twice.
+ - examples/workpackages: `days` (allocations given to the day and as a percentage) and `shared` (a workpackage shared by three projects), and an `errors` case for each way an allocation can be invalid.
+ - Relative dates across projects. A relative date can name a milestone of another project, `"Project Platform:M3.date + 1 week"`, or the start or end of a project, `"Project Platform:end"`. Dates of every project are resolved together, in any order, and a date that depends on itself through another project is reported as an error.
+ - Projects: `start` and `end` can be relative dates, e.g. `end: "M3.date"` or `end: "start + 1 year"`. A start or end that is neither a date nor a relative date is now an error.
+ - Workpackages: the `start` and `end` of an allocation can be relative dates: a milestone of the workpackage's project, a milestone or the start or end of a named project, or the other date of the allocation, e.g. `end: "start + 4 weeks"`.
+ - Workpackages: references. A workpackage defined for one project can be shared with another by an entry with `reference` in place of `workpackage`, naming it, and its own `project`, so each project can keep its workpackages in its own file. A reference can give the `milestone` the workpackage works towards in its project. The workpackage is shared exactly as if the definition had listed the projects.
+ - Workpackages: `allocations` is optional, so a workpackage can be defined before anyone is allocated to it. It is listed with its description, milestone and estimate, and has no dates, resources or effort.
+ - Warnings for input that is probably a mistake. A milestone dated before its project starts or after it ends, a workpackage allocated outside a project it belongs to, a workpackage or reference that names a project that is not defined and an allocation that covers no working days are each reported with a `WARNING :` line. The report is still made, and `--check` gives the number of warnings.
+ - Projects: a project that ends before it starts is reported as an error, as a milestone or an allocation that does is.
+ - Themes: variables for everything drawn over the banner and the toolbar, so a theme with a light banner or toolbar needs no CSS: `header-text`, `header-control-bg`, `header-control-hover`, `header-control-border`, `toolbar-bg`, `toolbar-line`, `toolbar-shadow`, `toolbar-control-text`, `toolbar-control-bg`, `toolbar-control-hover`, `toolbar-control-border`, `logo-padding`, `logo-radius` and `logo-shadow`. Their defaults are the values that were fixed in the style sheet, so existing themes look the same.
+ - examples: `milestones/relative`, `workpackages/references`, `workpackages/outside_project`, `workpackages/warnings` and `format/daylight`, and an `errors` case for each new way a relative date or a reference can be invalid.
+
+### Changed
+ - Workpackages: an allocation above `1` with no percent sign is now an error. It was read as that many people, so `allocation: 50` meant for 50% gave 50 people's effort.
+ - The end of an allocation or workpackage given as a month is shown as the last day of that month, not the first.
+ - Burn charts: the forecast counts an allocation on the working days it covers, not every working day of the months it touches.
+ - Burn charts: the forecast of a project uses its share of the allocations of a workpackage shared by several projects, not the whole of them.
+ - Workpackages: a workpackage with no `project` is now an error. It was left out of the report without a message.
+ - The Workpackages tab of a project shows the share of each shared workpackage that belongs to that project, not the rows of every project that shares it.
+ - `--check` does not count references as workpackages, and says `no errors found, N warnings` in place of `no problems found` when there are warnings.
+
+### Fixed
+ - Allocation charts left out any month whose first day was not within the allocation, so an allocation given to the day that started after the 1st was missing its first month, and one within a single month was not drawn at all.
+ - The effort of an allocation given to the day counted every month it touched as a whole month, so four weeks across two months was two months of effort. The tables, the allocation charts, the over allocation check and the burn chart forecast now all count a part month in the same way.
+ - A workpackage given a list of projects counted its allocations in full for each project, so its resources showed as over allocated and its effort was multiplied by the number of projects.
+ - Reports failed on Python 3.10 and 3.11 with `PurePath.relative_to() got an unexpected keyword argument 'walk_up'`, though both are supported. Links between pages no longer need Python 3.12.
+ - With pandas 2, a table with an empty cell in a column of mixed values printed a `FutureWarning` about downcasting.
+
 ## [v1.0.0] - 2026-11-08
 
 First stable release.

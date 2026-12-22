@@ -1,0 +1,11 @@
+type: "projects_definitions"
+data:
+  - project: "Project Alpha"
+    start: "2027-01-01"
+    end: "2027-12-31"
+  - project: "Project Beta"
+    start: "2027-01-01"
+    end: "2027-12-31"
+  - project: "Project Gamma"
+    start: "2027-01-01"
+    end: "2027-12-31"

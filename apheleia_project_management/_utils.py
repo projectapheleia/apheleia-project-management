@@ -1,5 +1,7 @@
 import re
+import sys
 
+import numpy as np
 import pandas as pd
 
 HORIZON = pd.Timedelta(days=365)
@@ -11,6 +13,33 @@ _dates = {
     "latest_date" : None,
 }
 """ The report date (None for none), the latest status update and the latest date anywhere in the input """
+
+_warnings = []
+""" Warnings given while the input was read """
+
+def warn(message : str) -> None:
+    """
+    Report something in the input that is probably a mistake but does not stop the report
+
+    The warning is printed as a line starting ``WARNING :`` and counted, see warnings.
+
+    :param message: What is wrong
+    :type message: str
+    :return: None
+    """
+
+    _warnings.append(message)
+    print(f"WARNING : {message}", file=sys.stderr)
+
+def warnings() -> list[str]:
+    """
+    The warnings given so far
+
+    :return: List of messages
+    :rtype: list[str]
+    """
+
+    return list(_warnings)
 
 def set_today(value) -> None:
     """
@@ -184,6 +213,90 @@ def milestone_dates_text(start, end) -> list:
             text.append(f"{s:%Y-%m-%d} to {e:%Y-%m-%d}")
     return text
 
+_MONTH = re.compile(r"\d{4}-\d{1,2}")
+""" A date given as a month, e.g. 2026-07 """
+
+_DAY = re.compile(r"\d{4}-\d{1,2}-\d{1,2}")
+""" A date given as a day, e.g. 2026-07-13 """
+
+def allocation_date(value, last : bool=False) -> pd.Timestamp:
+    """
+    First or last day of an allocation from the date given for it
+
+    A date given as a month, e.g. ``2026-07``, is the whole month: its first day as a start and its last day as an
+    end. A date given as a day, e.g. ``2026-07-13``, is that day. Text in any other form, such as ``March 2027``, is
+    rejected, since it cannot be told whether a day or the whole month was meant.
+
+    :param value: Date as given in the input file
+    :param last: True for the end of an allocation, False for its start
+    :type last: bool
+    :return: The day, at midnight
+    :rtype: pd.Timestamp
+    :raises ValueError: If the value is not a date
+    """
+
+    if isinstance(value, str) and _MONTH.fullmatch(value.strip()):
+        month = pd.Period(value.strip(), freq="M")
+        return (month.end_time if last else month.start_time).normalize()
+    if value is None or isinstance(value, (bool, int, float)):
+        raise ValueError(f"{value!r} is not a date")
+    if isinstance(value, str) and not _DAY.fullmatch(value.strip()):
+        raise ValueError(f"{value!r} is not a date")
+    day = pd.Timestamp(value.strip() if isinstance(value, str) else value)
+    if pd.isna(day):
+        raise ValueError(f"{value!r} is not a date")
+    return day.normalize()
+
+def working_days(start : pd.Timestamp, end : pd.Timestamp) -> int:
+    """
+    Working days (Monday to Friday) from start to end, both included
+
+    :param start: First day
+    :type start: pd.Timestamp
+    :param end: Last day
+    :type end: pd.Timestamp
+    :return: Number of working days, 0 if end is before start
+    :rtype: int
+    """
+
+    return max(int(np.busday_count(start.date(), (end + pd.Timedelta(days=1)).date())), 0)
+
+def month_shares(start, end) -> list[tuple[pd.Timestamp, float]]:
+    """
+    How much of each month an allocation covers
+
+    The share of a month is the working days of the month the allocation covers, as a fraction of the working days
+    in the month: 1.0 for a whole month, and about 0.5 for an allocation that starts or ends half way through it.
+
+    :param start: First day of the allocation
+    :param end: Last day of the allocation
+    :return: (first day of the month, share of the month) for every month from that of start to that of end
+    :rtype: list[tuple[pd.Timestamp, float]]
+    """
+
+    start, end = pd.Timestamp(start).normalize(), pd.Timestamp(end).normalize()
+    if pd.isna(start) or pd.isna(end) or end < start:
+        return []
+
+    shares = []
+    for month in pd.period_range(start.to_period("M"), end.to_period("M"), freq="M"):
+        first, last = month.start_time, month.end_time.normalize()
+        covered = working_days(max(start, first), min(end, last))
+        shares.append((first, covered / working_days(first, last)))
+    return shares
+
+def allocation_months(start, end) -> float:
+    """
+    Length of an allocation in months: the shares of the months it covers added up, see month_shares
+
+    :param start: First day of the allocation
+    :param end: Last day of the allocation
+    :return: Number of months, e.g. 3.0 for 2026-07 to 2026-09 and about 1.0 for four weeks
+    :rtype: float
+    """
+
+    return float(sum(share for _, share in month_shares(start, end)))
+
 DAYS_PER_WEEK = 5
 """ Man-days in a man-week """
 
@@ -312,6 +425,8 @@ def value_to_filename(value : str) -> str:
     return s
 
 __all__ = [
+    "warn",
+    "warnings",
     "today",
     "set_today",
     "set_data_dates",
@@ -321,6 +436,10 @@ __all__ = [
     "today_markers",
     "default_end_date",
     "smart_date_converter",
+    "allocation_date",
+    "working_days",
+    "month_shares",
+    "allocation_months",
     "milestone_badges",
     "milestone_dates_text",
     "value_to_filename",

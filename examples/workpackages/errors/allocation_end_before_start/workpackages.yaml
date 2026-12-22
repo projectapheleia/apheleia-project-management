@@ -1,0 +1,9 @@
+type: "workpackages_definitions"
+data:
+  - workpackage: "Bad Allocation"
+    project: "Project Errors"
+    allocations:
+        - start: "2026-06"
+          end: "2026-01"
+          resource: "Mickey Mouse"
+          allocation: 1.0

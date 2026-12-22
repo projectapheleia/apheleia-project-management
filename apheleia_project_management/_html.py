@@ -173,7 +173,7 @@ a:hover { text-decoration: underline; }
 /* ---------- Page header ---------- */
 .page-header {
     background: var(--header-bg);
-    color: var(--on-dark);
+    color: var(--header-text);
     box-shadow: var(--header-shadow);
 }
 .page-header-inner {
@@ -197,9 +197,9 @@ a:hover { text-decoration: underline; }
 .logo-link {
     display: block;
     background: var(--logo-bg);
-    padding: 6px 12px;
-    border-radius: 8px;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+    padding: var(--logo-padding);
+    border-radius: var(--logo-radius);
+    box-shadow: var(--logo-shadow);
 }
 .logo-link img, .logo-link svg { display: block; height: var(--logo-height, 44px); width: auto; max-width: 220px; filter: var(--logo-filter); }
 
@@ -208,9 +208,9 @@ a:hover { text-decoration: underline; }
     position: sticky;
     top: 0;
     z-index: 900;
-    background: var(--band-dark);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+    background: var(--toolbar-bg);
+    border-bottom: 1px solid var(--toolbar-line);
+    box-shadow: var(--toolbar-shadow);
 }
 .toolbar-inner {
     max-width: 1500px;
@@ -227,23 +227,23 @@ a:hover { text-decoration: underline; }
     gap: 6px;
     padding: 4px 14px 4px 11px;
     border-radius: 14px;
-    background: rgba(255, 255, 255, 0.14);
-    color: var(--on-dark);
+    background: var(--toolbar-control-bg);
+    color: var(--toolbar-control-text);
     font-size: 13px;
     font-weight: 600;
-    border: 1px solid rgba(255, 255, 255, 0.28);
+    border: 1px solid var(--toolbar-control-border);
     transition: background-color 0.15s;
 }
-.home-link:hover { background: rgba(255, 255, 255, 0.3); text-decoration: none; }
+.home-link:hover { background: var(--toolbar-control-hover); text-decoration: none; }
 .theme-select { color: var(--toolbar-text); font-size: 13px; font-weight: 600; }
 .theme-select select {
     margin-left: 6px;
     padding: 3px 8px;
     font: inherit;
     font-weight: 400;
-    color: var(--on-dark);
-    background: rgba(255, 255, 255, 0.14);
-    border: 1px solid rgba(255, 255, 255, 0.28);
+    color: var(--toolbar-control-text);
+    background: var(--toolbar-control-bg);
+    border: 1px solid var(--toolbar-control-border);
     border-radius: 5px;
     cursor: pointer;
 }
@@ -256,8 +256,8 @@ html.embedded .page-header.detail .logo-link { display: none; }
 html.embedded .page-header.detail .page-header-inner { padding: 12px 28px; }
 html.embedded .page-header.detail .page-title { font-size: 22px; }
 html.embedded .page-main { padding-top: 14px; }
-.page-title .info-badge { margin-left: 10px; vertical-align: middle; background: rgba(255, 255, 255, 0.22); box-shadow: none; border: 1px solid rgba(255, 255, 255, 0.5); }
-.page-title .info-badge:hover { background: rgba(255, 255, 255, 0.4); }
+.page-title .info-badge { margin-left: 10px; vertical-align: middle; color: var(--header-text); background: var(--header-control-bg); box-shadow: none; border: 1px solid var(--header-control-border); }
+.page-title .info-badge:hover { background: var(--header-control-hover); }
 .page-title { cursor: help; }
 
 /* ---------- Layout ---------- */
@@ -1145,7 +1145,7 @@ gd.addEventListener('click', function(e) {
             if col in containers.keys():
                 def link(name):
                     full_path = containers[col][name].html.path
-                    relative_path = full_path.relative_to(self.parent.path.parent, walk_up=True)
+                    relative_path = Path(os.path.relpath(full_path, self.parent.path.parent)).as_posix()
                     return f'<a href="{relative_path}">{name}</a>'
 
                 if val in containers[col].keys():
@@ -1173,7 +1173,8 @@ gd.addEventListener('click', function(e) {
                 df[col] = df[col].dt.strftime('%Y-%m-%d').fillna("")
 
             # Replace None Strings
-            df[col] = df[col].fillna("")
+            if df[col].isna().any():
+                df[col] = df[col].astype(object).where(df[col].notna(), "")
 
             # Format dates to YYYY-MM-DD format
             df[col] = df[col].apply(format_dates)

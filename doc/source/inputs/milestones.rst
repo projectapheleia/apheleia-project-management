@@ -198,7 +198,35 @@ Things to know about relative dates:
 - **Order does not matter.** A milestone can refer to one listed below it.
 - **No loops.** A milestone cannot depend on itself, either directly or through others, for example M1 based on \
   M2 while M2 is based on M1.
-- **Same project only.** A milestone can only refer to milestones listed in the same project.
+- **Another project** is named before the milestone, with a colon, see below.
+
+Dates of other projects
+^^^^^^^^^^^^^^^^^^^^^^^
+
+A milestone named on its own is a milestone of the same project. To refer to another project, put its name and a \
+colon first. The start and end of a project can be referred to in the same way:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 60
+
+   * - Written as
+     - Means
+   * - ``"Project Platform:M3.date"``
+     - The day M3 of Project Platform is due
+   * - ``"Project Platform:M1.date + 1 week"``
+     - A week after M1 of Project Platform
+   * - ``"Project Platform:end"``
+     - The day Project Platform ends
+   * - ``"Project Product:start + 8 weeks"``
+     - Eight weeks after Project Product starts, which can be the milestone's own project
+
+The same relative dates can be used for the ``start`` and ``end`` of a :doc:`project <projects>` and of an \
+allocation of a :doc:`workpackage <workpackages>`, so a whole plan can follow from a few fixed dates. In the \
+``milestones/relative`` example only two dates are fixed:
+
+.. literalinclude:: ../../../examples/milestones/relative/projects.yaml
+    :language: yaml
 
 Writing dates
 -------------
@@ -256,7 +284,10 @@ milestone, the project and the problem, and no report is produced. Fix the input
    * - An unknown unit, such as ``fortnights``
      - Use ``days``, ``weeks``, ``months`` or ``years``
    * - A relative date refers to a milestone not in the project
-     - Add that milestone to the project, or check the spelling of its name
+     - Add that milestone to the project, or check the spelling of its name. For a milestone of another project, \
+       put the name of the project and a colon first
+   * - A relative date refers to a project that is not defined, or to a date the project or milestone does not give
+     - Check the spelling of the project, and that it gives that date
    * - A milestone depends on itself
      - Give one of the milestones in the loop a fixed date
    * - The same milestone listed twice in a project
@@ -265,6 +296,16 @@ milestone, the project and the problem, and no report is produced. Fix the input
      - Give each milestone a unique name
    * - An unexpected field, such as ``finish``
      - Check the spelling. The allowed fields are listed above
+
+Warnings
+^^^^^^^^
+
+A milestone dated before its project starts or after it ends is probably a mistake, but may be intended. It is \
+reported as a line starting ``WARNING :`` and the report is still produced:
+
+.. code-block:: text
+
+    WARNING : milestone M3 of project Project Alpha is dated 2027-07-30, after the project ends (2027-06-30)
 
 The ``examples/milestones/errors`` directory has a small example of each of these.
 

@@ -1,0 +1,40 @@
+# A theme whose banner and toolbar are light, with dark text on them.
+#
+# The banner and toolbar of the built-in themes are dark, so what is drawn over them is light by default.
+# Each of those is a variable, so a light banner needs no CSS: the text, the controls drawn over the banner
+# and the toolbar, the lines and shadows, and the plate behind the logo. Anything not given here is taken
+# from the built-in default theme.
+type: "themes_definitions"
+data:
+  - name: "daylight"
+    label: "Daylight"
+    variables:
+      page: "#f6f4ee"
+      accent: "#0f766e"
+      accent-dark: "#0b5a54"
+      accent-2: "#5eb8b0"
+      link: "#0b5a54"
+      title: "#1c2433"
+      # Banner: a pale gradient with dark text
+      header-bg: "linear-gradient(120deg, #ffffff 0%, #e6f2f0 100%)"
+      header-shadow: "0 1px 0 #d5ded9"
+      header-text: "#1c2433"
+      kicker-text: "#0f766e"
+      meta-text: "#5d6b82"
+      header-control-bg: "rgba(15, 118, 110, 0.08)"
+      header-control-hover: "rgba(15, 118, 110, 0.2)"
+      header-control-border: "rgba(15, 118, 110, 0.45)"
+      # Toolbar: white, with a line under it in place of the shadow
+      toolbar-bg: "#ffffff"
+      toolbar-text: "#5d6b82"
+      toolbar-line: "#d5ded9"
+      toolbar-shadow: "none"
+      toolbar-control-text: "#1c2433"
+      toolbar-control-bg: "rgba(15, 118, 110, 0.06)"
+      toolbar-control-hover: "rgba(15, 118, 110, 0.18)"
+      toolbar-control-border: "rgba(15, 118, 110, 0.35)"
+      # Logo: straight on the banner, with no plate behind it
+      logo-bg: "transparent"
+      logo-padding: "0"
+      logo-radius: "0"
+      logo-shadow: "none"

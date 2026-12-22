@@ -1,0 +1,9 @@
+# Project Alpha is the only project defined. The workpackages also name Project Delta, which is not.
+type: "projects_definitions"
+data:
+  - project: "Project Alpha"
+    start: "2027-01-04"
+    end: "2027-06-30"
+    milestones:
+        - milestone: "M1"
+          date: "2027-04-30"

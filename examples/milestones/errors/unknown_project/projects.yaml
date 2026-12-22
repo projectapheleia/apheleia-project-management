@@ -1,0 +1,7 @@
+# Error case: A relative date referring to the start of a project that is not defined
+# The report must fail with an error containing: is not a project
+type: "projects_definitions"
+data:
+  - project: "Project Errors"
+    start: "Project Missing:start + 1 month"
+    end: "2027-01-01"

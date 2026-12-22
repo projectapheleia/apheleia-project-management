@@ -1,5 +1,4 @@
 import os
-import re
 import urllib.parse
 from pathlib import Path
 
@@ -8,103 +7,23 @@ import pandas as pd
 from ._burn import add_burnchart, workpackage_allocation
 from ._charts import gantt
 from ._containers import Container, containers
+from ._dates import ProjectDates, set_project_dates
 from ._resources import add_over_allocation
 from ._tasks import TASK_ESTIMATE_HELP, add_over_estimate, milestone_task_summary
-from ._utils import milestone_badges, milestone_dates_text, smart_date_converter, today_markers, with_columns
+from ._utils import milestone_badges, milestone_dates_text, today_markers, with_columns
 from ._workpackages import (
     ESTIMATE_HELP,
     MILESTONE_HELP,
     TASK_EFFORT_HELP,
     check_milestones,
     create_allocation_chart,
+    staffed,
     task_effort_table,
     workpackage_table,
     workpackages_outside_milestone,
     workpackages_over_estimate,
     workpackages_over_task_effort,
 )
-
-DATE_FIELDS = ("date", "start", "end")
-""" Fields of a project milestone that hold dates """
-
-RELATIVE_DATE = re.compile(r"\s*(?:(?P<ms>.+?)\.)?(?P<field>date|start|end)"
-                           r"(?:\s*(?P<sign>[+-])\s*(?P<n>\d+)\s*(?P<unit>day|week|month|year)s?)?\s*")
-""" A date relative to a milestone of the project, e.g. M1.start + 6 months """
-
-def resolve_milestone_dates(project : dict) -> None:
-    """
-    Check the milestones of a project definition and replace relative dates with YYYY-MM-DD, in place.
-
-    A milestone has a date, or a start and an end. Any of these can be relative to a milestone of the
-    same project, e.g. "M1.start + 6 months", or to the milestone's own fields, e.g. "start + 7 weeks".
-    When referenced, date and end are both the date a milestone is due, and the start of a single date
-    milestone is its date.
-
-    :param project: Project definition
-    :type project: dict
-    :return: None
-    """
-
-    milestones = [m for m in project.get("milestones") or [] if isinstance(m, dict)]
-    names = set()
-    raw = {}
-    for m in milestones:
-        name = m.get("milestone")
-        where = f"milestone {name} of project {project['project']}"
-        if name in names:
-            raise ValueError(f"{where} is given more than once")
-        names.add(name)
-        unexpected = sorted(set(m) - {"milestone", *DATE_FIELDS})
-        if unexpected:
-            raise ValueError(f"{where} has unexpected fields: {', '.join(unexpected)}. "
-                             f"Expected fields are: milestone, date or start and end")
-        for k in DATE_FIELDS:
-            v = smart_date_converter(m.get(k))
-            if isinstance(v, str):
-                raw[(name, k)] = RELATIVE_DATE.fullmatch(v)
-                if raw[(name, k)] is None:
-                    raise ValueError(f"{where} has {k} {v!r}, which is not a date or a relative date such as 'M1.start + 6 months'")
-            elif v is not None and pd.notna(v):
-                raw[(name, k)] = pd.Timestamp(v)
-        given = {k for k in DATE_FIELDS if (name, k) in raw}
-        if given and given != {"date"} and given != {"start", "end"}:
-            raise ValueError(f"{where} must have either a date, or both a start and an end date")
-
-    resolved = {}
-
-    def resolve(key, chain=()):
-        # Date of a (milestone, field), following relative dates. Chain is the keys being resolved, to catch loops
-        if key in resolved:
-            return resolved[key]
-        value = raw[key]
-        if isinstance(value, re.Match):
-            where = f"milestone {key[0]} of project {project['project']}"
-            if key in chain:
-                raise ValueError(f"{where} has a {key[1]} that depends on itself")
-            ref = value["ms"] or key[0]
-            if ref not in names:
-                raise ValueError(f"{where} refers to {ref}, which is not a milestone of the project")
-            field = "start" if value["field"] == "start" else "end"
-            ref_key = next((k for k in ((ref, field), (ref, "date")) if k in raw), None)
-            if ref_key is None:
-                raise ValueError(f"{where} refers to {ref}.{value['field']}, which has no date")
-            date = resolve(ref_key, (*chain, key))
-            if value["unit"]:
-                n = int(value["n"]) * (-1 if value["sign"] == "-" else 1)
-                date += pd.DateOffset(**{f"{value['unit']}s" : n})
-            value = date
-        resolved[key] = value
-        return value
-
-    for (name, k) in raw:
-        resolve((name, k))
-    for m in milestones:
-        name = m.get("milestone")
-        for k in DATE_FIELDS:
-            if (name, k) in resolved:
-                m[k] = f"{resolved[(name, k)]:%Y-%m-%d}"
-        if (name, "start") in resolved and resolved[(name, "end")] < resolved[(name, "start")]:
-            raise ValueError(f"milestone {name} of project {project['project']} ends ({m['end']}) before it starts ({m['start']})")
 
 
 class Project(Container):
@@ -237,7 +156,7 @@ class Project(Container):
         tab = self.html.add_tab("Burnchart")
         has_tasks = project_tasks is not None and not project_tasks.empty
         end = pd.to_datetime(df["end"].iloc[0], errors="coerce") if "end" in df.columns and len(df) else pd.NaT
-        allocations = {wp : workpackage_allocation([wp]) for wp in project_tasks["workpackage"].unique()} if has_tasks else {}
+        allocations = {wp : workpackage_allocation([wp], self.name) for wp in project_tasks["workpackage"].unique()} if has_tasks else {}
         add_burnchart(tab, project_tasks if has_tasks else None, allocations, "project",
                       deadline=("Project end", end) if pd.notna(end) else None)
 
@@ -248,23 +167,31 @@ class Project(Container):
                 workpackages.append(v)
 
         if workpackages:
+            # The share of each workpackage that belongs to this project
             wp_summary_df = pd.concat([v.summary_df for v in workpackages], ignore_index=True)
-            wp_raw_df = pd.concat([v.imported_df for v in workpackages], ignore_index=True)
+            wp_summary_df = wp_summary_df[wp_summary_df["project"] == self.name].reset_index(drop=True)
+            raw = [v.imported_df for v in workpackages if not v.imported_df.empty]
+            wp_raw_df = pd.concat(raw, ignore_index=True) if raw else workpackages[0].imported_df
+            wp_raw_df = wp_raw_df[wp_raw_df["project"] == self.name].reset_index(drop=True)
 
             tab = self.html.add_tab("Workpackages")
-            tab.add_chart("Workpackage Timeline", gantt(
-                                                    check_milestones(wp_summary_df),
-                                                    "",
-                                                    ("start", "Start Date"),
-                                                    ("end", "End Date"),
-                                                    ("workpackage", "Workpackage Name"),
-                                                    markers=today_markers(),
-                                                    description="description",
-                                                    link_key="workpackage",
-                                                    milestones=("milestone", "milestone date"),
-                                                )
-            )
-            tab.add_chart("Workpackage Allocations", create_allocation_chart(wp_raw_df, "allocations.resource"))
+            # Workpackages with no allocations have no dates to draw
+            if wp_raw_df.empty:
+                tab.add_paragraph("Workpackage Timeline", "No resources have been allocated to this project's workpackages yet.")
+            else:
+                tab.add_chart("Workpackage Timeline", gantt(
+                                                        check_milestones(staffed(wp_summary_df)),
+                                                        "",
+                                                        ("start", "Start Date"),
+                                                        ("end", "End Date"),
+                                                        ("workpackage", "Workpackage Name"),
+                                                        markers=today_markers(),
+                                                        description="description",
+                                                        link_key="workpackage",
+                                                        milestones=("milestone", "milestone date"),
+                                                    )
+                )
+                tab.add_chart("Workpackage Allocations", create_allocation_chart(wp_raw_df, "allocations.resource"))
             tab.add_table("Workpackages", workpackage_table(wp_summary_df), help=MILESTONE_HELP + " " + ESTIMATE_HELP, units=True)
             tab.add_table("Task Effort", task_effort_table(wp_summary_df), help=TASK_EFFORT_HELP, units=True)
 
@@ -297,8 +224,13 @@ class Projects(Container):
         """
 
         self.check_definitions(definitions, "project")
-        for p in definitions:
-            resolve_milestone_dates(p)
+
+        # Dates can be relative to a date of any project, so the dates of every project are resolved together
+        dates = ProjectDates(definitions)
+        dates.resolve_all(definitions)
+        dates.check_within_projects()
+        set_project_dates(dates)
+
         super().import_data(definitions)
         self.validate_data(self.imported_df, pd.DataFrame(columns=["project", "start", "end", "description", "milestones"]))
 

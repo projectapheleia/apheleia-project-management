@@ -1,0 +1,22 @@
+# The workpackages of Project Alpha. "Shared Library" is defined here, and Project Beta and Project Gamma refer
+# to it from their own files. It is then shared by the three projects exactly as if it had listed them:
+# Mickey Mouse is full time on it for three months, 3 mm in all and 1 mm in each project, and 100% allocated.
+type: "workpackages_definitions"
+data:
+  - workpackage: "Shared Library"
+    project: "Project Alpha"
+    milestone: "M1"
+    description: "Defined by Project Alpha and referenced by Beta and Gamma: 3 mm in all, 1 mm in each"
+    estimate: "3 mm"
+    allocations:
+        - start: "2027-01"
+          end: "2027-03"
+          resource: "Mickey Mouse"
+          allocation: 1.0
+
+  # A workpackage can be defined before anyone is allocated to it. It has no dates or effort until it is
+  - workpackage: "Alpha Integration"
+    project: "Project Alpha"
+    milestone: "M1"
+    description: "Planned, but nobody is allocated to it yet"
+    estimate: "2 mm"

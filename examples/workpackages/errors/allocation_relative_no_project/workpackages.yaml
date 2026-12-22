@@ -1,0 +1,9 @@
+type: "workpackages_definitions"
+data:
+  - workpackage: "Shared"
+    project: ["Project Errors", "Project Other"]
+    allocations:
+        - start: "2026-01"
+          end: "M1.date"
+          resource: "Mickey Mouse"
+          allocation: 1.0

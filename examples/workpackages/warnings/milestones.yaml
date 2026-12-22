@@ -1,0 +1,10 @@
+type: "milestones_definitions"
+data:
+  - milestone: "M1"
+    description: "Design Review"
+
+  - milestone: "M2"
+    description: "Beta Testing"
+
+  - milestone: "M3"
+    description: "Release"

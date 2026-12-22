@@ -1,0 +1,51 @@
+# The start and end of an allocation can be a month or a day.
+#
+#   "2027-01"       a month: the whole of it, so a start is its first day and an end is its last
+#   "2027-01-11"    a day
+#
+# A part month counts by the working days (Monday to Friday) of it the allocation covers, so the effort
+# of an allocation is the same however its dates are written.
+#
+# An allocation is a fraction of full time from 0 to 1, or a percentage written with a percent sign.
+type: "workpackages_definitions"
+data:
+  # Whole months: 3 months full time is 3 mm
+  - workpackage: "Whole Months"
+    project: "Project Days"
+    description: "January to March, given as months: 3 mm"
+    allocations:
+        - start: "2027-01"
+          end: "2027-03"
+          resource: "Mickey Mouse"
+          allocation: 1.0
+
+  # The same three months given to the day: also 3 mm
+  - workpackage: "Whole Months To The Day"
+    project: "Project Days"
+    description: "1 January to 31 March, given as days: 3 mm"
+    allocations:
+        - start: "2027-01-01"
+          end: "2027-03-31"
+          resource: "Daffy Duck"
+          allocation: 1.0
+
+  # Four weeks, Monday 11 January to Friday 5 February: 15 of the 21 working days of January and 5 of
+  # the 20 of February, so 0.71 + 0.25 = 0.96 mm. It is drawn in both months, in those proportions
+  - workpackage: "Four Weeks"
+    project: "Project Days"
+    description: "Monday 11 January to Friday 5 February: 0.96 mm"
+    allocations:
+        - start: "2027-01-11"
+          end: "2027-02-05"
+          resource: "Minnie Mouse"
+          allocation: 1.0
+
+  # Within one month, and half time written as a percentage: 10 of the 23 working days of March at 50%
+  - workpackage: "Two Weeks Half Time"
+    project: "Project Days"
+    description: "8 to 19 March at 50%: 0.22 mm"
+    allocations:
+        - start: "2027-03-08"
+          end: "2027-03-19"
+          resource: "Minnie Mouse"
+          allocation: "50%"

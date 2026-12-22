@@ -33,7 +33,7 @@ NO_WORKPACKAGE = "(no workpackage)"
 """ Name the forecast gives the tasks that have no workpackage """
 
 ALLOCATION_COLUMNS = ["start", "end", "allocation"]
-""" Columns of an allocation table: first month, last month (inclusive) and fraction of full time """
+""" Columns of an allocation table: first day, last day (inclusive) and fraction of full time """
 
 BURN_HELP = ("The burndown shows the effort remaining over time and the burnup the effort spent against the total "
              "(spent + remaining), added up over the tasks from their status updates. A task is counted from its first "
@@ -48,13 +48,13 @@ BURN_HELP = ("The burndown shows the effort remaining over time and the burnup t
 """ Hover guidance shared by the burn charts and their summary """
 
 
-def _months(df : pd.DataFrame, start : str, end : str, allocation : str) -> pd.DataFrame:
+def _allocations(df : pd.DataFrame, start : str, end : str, allocation : str) -> pd.DataFrame:
     """
     Allocation table from workpackage allocations
 
     :param df: Dataframe of workpackage allocations
-    :param start: Column of the first month
-    :param end: Column of the last month
+    :param start: Column of the first day
+    :param end: Column of the last day
     :param allocation: Column of the fraction of full time
     :return: Dataframe with ALLOCATION_COLUMNS
     """
@@ -62,24 +62,29 @@ def _months(df : pd.DataFrame, start : str, end : str, allocation : str) -> pd.D
     if df is None or df.empty:
         return pd.DataFrame(columns=ALLOCATION_COLUMNS)
     return pd.DataFrame({
-        "start" : pd.to_datetime(df[start]).dt.to_period("M"),
-        "end" : pd.to_datetime(df[end]).dt.to_period("M"),
+        "start" : pd.to_datetime(df[start]).dt.normalize(),
+        "end" : pd.to_datetime(df[end]).dt.normalize(),
         "allocation" : df[allocation].astype(float),
     }).reset_index(drop=True)
 
-def workpackage_allocation(names) -> pd.DataFrame:
+def workpackage_allocation(names, project : (str | None) = None) -> pd.DataFrame:
     """
     Every allocation of a set of workpackages
 
     :param names: Names of the workpackages
+    :param project: Project to give the share of, for workpackages shared by several projects. None for the whole
+                    of each workpackage
+    :type project: str | None
     :return: Dataframe with ALLOCATION_COLUMNS
     """
 
     frames = [containers.get("workpackage", {})[n].imported_df for n in names if n in containers.get("workpackage", {})]
+    if project is not None:
+        frames = [f[f["project"] == project] for f in frames if f is not None]
     frames = [f for f in frames if f is not None and not f.empty]
     if not frames:
         return pd.DataFrame(columns=ALLOCATION_COLUMNS)
-    return _months(pd.concat(frames, ignore_index=True), "allocations.start", "allocations.end", "allocations.allocation")
+    return _allocations(pd.concat(frames, ignore_index=True), "allocations.start", "allocations.end", "allocations.allocation")
 
 def task_allocation(task_df : pd.DataFrame) -> pd.DataFrame:
     """
@@ -109,7 +114,7 @@ def task_allocation(task_df : pd.DataFrame) -> pd.DataFrame:
     frames = [f for f in frames if not f.empty]
     if not frames:
         return pd.DataFrame(columns=ALLOCATION_COLUMNS)
-    return _months(pd.concat(frames, ignore_index=True), "allocations.start", "allocations.end", "allocations.allocation")
+    return _allocations(pd.concat(frames, ignore_index=True), "allocations.start", "allocations.end", "allocations.allocation")
 
 def burn_history(tasks_df : pd.DataFrame) -> pd.DataFrame:
     """
@@ -134,7 +139,7 @@ def forecast(remaining : float, start : pd.Timestamp, allocation : pd.DataFrame)
     """
     Forecast how the remaining effort is done, at the rate the resources are allocated
 
-    Each working day after start does effort equal to the allocations covering its month (1.0 is one day of effort a
+    Each working day after start does effort equal to the allocations covering it (1.0 is one day of effort a
     day), so the forecast is a straight line through each period of allocation and flat where nothing is allocated.
     The end is the first working day the effort done reaches the effort remaining. If the allocations end first, the
     rest is done at the average rate from start to the end of the allocations.
@@ -151,16 +156,15 @@ def forecast(remaining : float, start : pd.Timestamp, allocation : pd.DataFrame)
     if allocation is None or allocation.empty:
         return nothing
 
-    allocation_end = allocation["end"].max().end_time.normalize()
+    allocation_end = allocation["end"].max().normalize()
     nothing["allocation_end"] = allocation_end
     days = pd.bdate_range(start + pd.Timedelta(days=1), max(allocation_end, start))
     if len(days) == 0:
         return nothing
 
-    months = days.to_period("M")
     capacity = np.zeros(len(days))
     for r in allocation.itertuples():
-        capacity += np.where((months >= r.start) & (months <= r.end), r.allocation, 0.0)
+        capacity += np.where((days >= r.start) & (days <= r.end), r.allocation, 0.0)
 
     done = np.cumsum(capacity)
     if done[-1] <= 0:

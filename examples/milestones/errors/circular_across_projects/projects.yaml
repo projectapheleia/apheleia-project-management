@@ -1,0 +1,17 @@
+# Error case: Two projects whose dates depend on each other
+# The report must fail with an error containing: depends on itself
+type: "projects_definitions"
+data:
+  - project: "Project One"
+    start: "2026-01-01"
+    end: "Project Two:M1.date"
+    milestones:
+      - milestone: "M1"
+        date: "Project Two:end - 1 month"
+
+  - project: "Project Two"
+    start: "2026-01-01"
+    end: "Project One:M1.date + 2 months"
+    milestones:
+      - milestone: "M1"
+        date: "Project One:end"

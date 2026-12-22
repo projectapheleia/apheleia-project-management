@@ -1,0 +1,15 @@
+# Project Alpha runs from January to June 2027. Two of its milestones are dated outside that:
+#   WARNING : milestone M1 of project Project Alpha is dated 2026-12-11, before the project starts (2027-01-04)
+#   WARNING : milestone M3 of project Project Alpha is dated 2027-07-30, after the project ends (2027-06-30)
+type: "projects_definitions"
+data:
+  - project: "Project Alpha"
+    start: "2027-01-04"
+    end: "2027-06-30"
+    milestones:
+        - milestone: "M1"
+          date: "2026-12-11"
+        - milestone: "M2"
+          date: "2027-04-30"
+        - milestone: "M3"
+          date: "2027-07-30"

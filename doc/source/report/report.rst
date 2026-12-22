@@ -113,7 +113,17 @@ there. Nothing is written, so it is quick and can be used before a commit or in 
     OK : input checked, no problems found (11 milestones, 3 resources, 2 projects, 3 workpackages, 4 tasks)
 
 If a problem is found the ``ERROR :`` line described above is printed and the exit status is 1. Warnings are still \
-printed. The exit status is 0 if the input is valid, whatever the warnings.
+printed. The exit status is 0 if the input is valid, whatever the warnings, and the number of warnings is given:
+
+.. code-block:: text
+
+    $ apheleia_project_report --check --input plan
+    WARNING : milestone M3 of project Project Alpha is dated 2027-07-30, after the project ends (2027-06-30)
+    WARNING : workpackage Late Finish ends 2027-08-31, after project Project Alpha ends (2027-06-30)
+    OK : input checked, no errors found, 2 warnings (3 milestones, 2 resources, 1 projects, 3 workpackages, 0 tasks)
+
+A warning is given for a milestone dated outside its project, a workpackage allocated outside a project it belongs \
+to, a workpackage of a project that is not defined, and an allocation that covers no working days.
 
 Report Structure
 ----------------

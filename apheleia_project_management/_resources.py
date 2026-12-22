@@ -14,7 +14,17 @@ from ._tasks import (
     task_summary_stats,
     task_summary_table,
 )
-from ._utils import HORIZON, default_end_date, reference_date, reference_text, smart_date_converter, today, today_markers
+from ._utils import (
+    HORIZON,
+    allocation_months,
+    default_end_date,
+    month_shares,
+    reference_date,
+    reference_text,
+    smart_date_converter,
+    today,
+    today_markers,
+)
 from ._workpackages import create_allocation_chart
 
 COLUMNS = ["resource", "uname", "start", "end", "availability", "profile"]
@@ -381,7 +391,9 @@ def monthly_allocation(alloc : pd.DataFrame) -> pd.DataFrame:
     """
     How much of each resource's time is allocated in each month, one row per allocation and month
 
-    Allocations are in whole months, so an allocation from 2026-01 to 2026-03 is in each of January, February and March.
+    An allocation counts in each month in proportion to the working days of the month it covers, so one from 2026-01
+    to 2026-03 is in the whole of January, February and March, and one that starts half way through a month counts
+    for about half of it in that month.
 
     :param alloc: Imported workpackages dataframe, one row per allocation
     :type alloc: pd.DataFrame
@@ -399,9 +411,11 @@ def monthly_allocation(alloc : pd.DataFrame) -> pd.DataFrame:
         end = pd.to_datetime(r.get("allocations.end"), errors="coerce")
         if pd.isna(start) or pd.isna(end) or pd.isna(r.get("allocations.resource")):
             continue
-        for m in pd.period_range(start.to_period("M"), end.to_period("M"), freq="M"):
-            rows.append({"resource" : r["allocations.resource"], "month" : m.start_time, "project" : r.get("project"),
-                         "workpackage" : r.get("workpackage"), "allocation" : float(r["allocations.allocation"])})
+        for month, share in month_shares(start, end):
+            if share <= 0:
+                continue
+            rows.append({"resource" : r["allocations.resource"], "month" : month, "project" : r.get("project"),
+                         "workpackage" : r.get("workpackage"), "allocation" : float(r["allocations.allocation"]) * share})
     return pd.DataFrame(rows, columns=columns)
 
 def monthly_availability(df : pd.DataFrame, months) -> pd.DataFrame:
@@ -719,14 +733,17 @@ class Resource(Container):
         # Effort of each allocation = fraction of a person x number of months
         start = pd.to_datetime(a["allocations.start"])
         end = pd.to_datetime(a["allocations.end"])
-        a["months"] = (end.dt.year - start.dt.year) * 12 + (end.dt.month - start.dt.month) + 1
-        a["effort"] = a["allocations.allocation"] * a["months"]
+        months = pd.Series([allocation_months(s, e) for s, e in zip(start, end, strict=True)], index=a.index)
+        # Whole numbers of months are shown as such, e.g. 3 and not 3.0
+        a["months"] = pd.Series([int(m) if float(m).is_integer() else m for m in months.round(2)], index=a.index, dtype=object)
+        a["effort"] = (a["allocations.allocation"].astype(float) * months).round(2)
         a["start"] = start
         a["end"] = end
 
         by_workpackage = a.rename(columns={"allocations.allocation": "allocation"})[
             ["project", "workpackage", "start", "end", "allocation", "months", "effort"]]
         by_workpackage = by_workpackage.sort_values(["project", "workpackage", "start"]).reset_index(drop=True)
+        by_workpackage["allocation"] = by_workpackage["allocation"].astype(float).round(4)
 
         by_project = a.groupby("project", as_index=False).agg(
             workpackages=("workpackage", lambda x: ", ".join(sorted(set(x)))),
@@ -755,7 +772,9 @@ class Resource(Container):
                       help="Total effort this resource is allocated to each project, in person-months.")
         tab.add_table("Workpackages", by_workpackage,
                       help="Each allocation of this resource to a workpackage. Allocation is the fraction of a "
-                           "person per month (1.0 = full time); effort is allocation x months, in person-months.")
+                           "person per month (1.0 = full time), and that of a workpackage shared by several projects "
+                           "is split equally between them. Months is the length of the allocation, counting a part "
+                           "month by the working days it covers; effort is allocation x months, in person-months.")
 
     def add_tasks(self) -> None:
         """

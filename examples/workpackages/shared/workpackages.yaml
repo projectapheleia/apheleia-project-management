@@ -1,0 +1,26 @@
+# A workpackage can belong to several projects, given as a list.
+#
+# Its allocations are what the resource gives the workpackage as a whole, and are shared equally between
+# the projects. Mickey Mouse is full time on "Shared Library" for three months: 3 mm in all, 1 mm in each of
+# the three projects, and he is 100% allocated, not 300%. The estimate is shared between the projects the same way.
+type: "workpackages_definitions"
+data:
+  - workpackage: "Shared Library"
+    project: ["Project Alpha", "Project Beta", "Project Gamma"]
+    description: "Used by all three projects: 3 mm in all, 1 mm in each"
+    estimate: "3 mm"
+    allocations:
+        - start: "2027-01"
+          end: "2027-03"
+          resource: "Mickey Mouse"
+          allocation: 1.0
+
+  # A workpackage of one project, for comparison: Daffy Duck is full time on it for the same three months
+  - workpackage: "Alpha Only"
+    project: "Project Alpha"
+    description: "Only Project Alpha: 3 mm"
+    allocations:
+        - start: "2027-01"
+          end: "2027-03"
+          resource: "Daffy Duck"
+          allocation: 1.0

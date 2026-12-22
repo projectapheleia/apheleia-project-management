@@ -56,14 +56,20 @@ Milestones
 
 ``examples/milestones``
 
-Examples of project milestones, with the bare minimum around them: no resources, workpackages or tasks.
+Examples of project milestones, with the bare minimum around them.
 
 ``windows`` shows single date milestones, drawn as a vertical line, overlapping milestones with a start and \
 end date, drawn as a window, and dates relative to other milestones.
 
+``relative`` is a plan of two projects in which only two dates are fixed. Milestones are relative to milestones of \
+the other project, the start and end of each project are relative dates, and so are the allocations of the \
+workpackages.
+
 ``errors`` has one directory for each way a milestone can be invalid: a date mixed with a start or end, only a \
-start or an end, an end before the start, unexpected fields, duplicate milestones, dates that cannot be read, \
-and relative dates that refer to an unknown milestone or to themselves. ``make report`` in ``errors`` runs \
+start or an end, an end before the start, a project that ends before it starts, unexpected fields, duplicate \
+milestones, dates that cannot be read, \
+relative dates that refer to an unknown milestone, an unknown project or a date that is not given, and dates \
+that depend on themselves, within a project or across two. ``make report`` in ``errors`` runs \
 ``apheleia_project_report --check`` on each and passes only if it fails with a non-zero exit status and the \
 expected ``ERROR :`` message, and writes nothing.
 
@@ -76,12 +82,30 @@ Workpackages
 of 1 man-year, a low estimate of 60 man-days (so it is flagged ``OVER ESTIMATE``) and an estimate equal to the \
 allocation.
 
+``days`` has allocations given to the day and as a percentage, next to the same effort given in whole months, to \
+show how a part month is counted.
+
+``shared`` has a workpackage that belongs to three projects, whose allocations and estimate are shared equally \
+between them.
+
+``references`` is the same sharing with a file of workpackages for each project: the workpackage is defined by one \
+project and referred to by the other two, one of which gives it a milestone of its own. It also has a workpackage \
+that nobody is allocated to yet.
+
+``outside_project`` has milestones and workpackages dated outside their project. The report is still made, with \
+a ``WARNING :`` for each, and ``make report`` checks that the four warnings are given.
+
+``warnings`` has the other input that is reported with a ``WARNING :``: an allocation that covers no working \
+days, and a workpackage and a reference that name a project that is not defined. ``make report`` checks that the \
+three warnings are given.
+
 ``task_effort`` checks the tasks of each workpackage against it: tasks that fit, tasks that now need more effort \
 than is allocated (``TASKS OVER ALLOCATION``), task estimates that add up to more than the workpackage estimate \
 (``TASKS OVER ESTIMATE``), a task with no estimate, and a workpackage with no tasks.
 
 ``errors`` has one directory for each way an estimate can be invalid: an unknown unit, no unit, a bare number, \
-something that is not a number, a negative estimate and zero. ``make report`` in ``errors`` checks each fails in \
+something that is not a number, a negative estimate and zero; for each way an allocation can be invalid, including \
+relative dates that cannot be followed; and for each way a reference can be invalid. ``make report`` in ``errors`` checks each fails in \
 the same way as the milestone error cases.
 
 Tasks
@@ -138,11 +162,13 @@ Format
 
 ``examples/format``
 
-Two reports of the same plan, with a format and themes of their own. See :doc:`../report/format`.
+Reports of the same plan, with a format and themes of their own. See :doc:`../report/format`.
 
 ``eighties`` is neon and geometric. It changes the title and logo and adds two themes to the built-in ones.
 
 ``noir`` is black and white, with a silhouette logo. It replaces the built-in themes with ``Noir Light`` and ``Noir Dark``.
+
+``daylight`` adds a theme with a light banner and toolbar, using only theme variables and no CSS.
 
 ``errors`` has one directory for each way the format can be invalid: unexpected fields, a default theme or an \
 extended theme that does not exist, themes that extend each other, a theme defined twice, a missing logo file, a logo \

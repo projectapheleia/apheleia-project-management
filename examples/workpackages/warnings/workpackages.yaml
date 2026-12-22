@@ -1,0 +1,44 @@
+# Workpackages that are probably mistakes. The report is still made, with a warning for each:
+#   WARNING : workpackage Weekend Work allocation 1 (2027-01-09 to 2027-01-10) covers no working days, so it counts no effort
+#   WARNING : workpackage Delta Build belongs to project Project Delta, which is not defined
+#   WARNING : workpackage Shared Library belongs to project Project Delta, which is not defined
+type: "workpackages_definitions"
+data:
+  # The only allocation is a Saturday and Sunday. Effort is counted on working days, Monday to Friday, so it has none
+  - workpackage: "Weekend Work"
+    project: "Project Alpha"
+    allocations:
+        - start: "2027-01-09"
+          end: "2027-01-10"
+          resource: "Mickey Mouse"
+          allocation: 1.0
+
+  # Project Delta is not defined, so it has no page and this work appears under no project
+  - workpackage: "Delta Build"
+    project: "Project Delta"
+    allocations:
+        - start: "2027-02"
+          end: "2027-03"
+          resource: "Daffy Duck"
+          allocation: 0.5
+
+  - workpackage: "Shared Library"
+    project: "Project Alpha"
+    milestone: "M1"
+    allocations:
+        - start: "2027-02"
+          end: "2027-03"
+          resource: "Mickey Mouse"
+          allocation: 1.0
+
+  # A reference from a project that is not defined is reported in the same way
+  - reference: "Shared Library"
+    project: "Project Delta"
+
+  - workpackage: "Within Project"
+    project: "Project Alpha"
+    allocations:
+        - start: "2027-04"
+          end: "2027-05"
+          resource: "Daffy Duck"
+          allocation: 0.5

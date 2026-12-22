@@ -54,13 +54,28 @@ data:
       # Banner at the top of the page
       header-bg: "linear-gradient(120deg, #0f1d33 0%, #1f3a66 100%)"
       header-shadow: "0 2px 8px rgba(15, 29, 51, 0.35)"
+      header-text: "var(--on-dark)"                       # the title. Dark ink for a light banner
       kicker-text: "#9fb7e6"
       meta-text: "#b9c8e6"
-      # Toolbar
+      # The information badge beside the title, drawn over the banner
+      header-control-bg: "rgba(255, 255, 255, 0.22)"
+      header-control-hover: "rgba(255, 255, 255, 0.4)"
+      header-control-border: "rgba(255, 255, 255, 0.5)"
+      # Toolbar, and the home link and theme chooser on it
+      toolbar-bg: "var(--band-dark)"
       toolbar-text: "#c9d6f2"
-      # Logo
+      toolbar-line: "rgba(255, 255, 255, 0.12)"
+      toolbar-shadow: "0 2px 6px rgba(0, 0, 0, 0.3)"
+      toolbar-control-text: "var(--on-dark)"
+      toolbar-control-bg: "rgba(255, 255, 255, 0.14)"
+      toolbar-control-hover: "rgba(255, 255, 255, 0.3)"
+      toolbar-control-border: "rgba(255, 255, 255, 0.28)"
+      # Logo, and the plate it sits on
       logo-bg: "#ffffff"
       logo-filter: "none"
+      logo-padding: "6px 12px"
+      logo-radius: "8px"
+      logo-shadow: "0 2px 6px rgba(0, 0, 0, 0.3)"
       # Hover tips
       tooltip-bg: "rgba(15, 29, 51, 0.96)"
       tooltip-text: "#f1f5ff"

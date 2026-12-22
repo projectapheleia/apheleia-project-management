@@ -184,7 +184,7 @@ the property: a colour, a gradient, a font list, or a shadow. A value must not c
    * - ``band-dark``, ``band-mid``, ``band-light``
      - Dark bands: the toolbar, table headings and the main tiles. Headings and tiles are a gradient of mid to light
    * - ``on-dark``
-     - Text on the bands, the banner and the table headings
+     - Text on the bands and the table headings, and by default on the banner and the toolbar controls
    * - ``accent``, ``accent-dark``, ``accent-2``
      - Badges, the information badge, selected table pages and hover colours
    * - ``on-accent``, ``on-bad``
@@ -205,18 +205,38 @@ the property: a colour, a gradient, a font list, or a shadow. A value must not c
      - The current milestone, overruns and missing estimates, and over estimate rows
    * - ``header-bg``, ``header-shadow``
      - Background of the banner, which can be a gradient or an image, and its shadow
+   * - ``header-text``
+     - The title in the banner. ``on-dark`` by default; give dark ink for a light banner
    * - ``kicker-text``, ``meta-text``
      - The small heading and the line under the title in the banner
+   * - ``header-control-bg``, ``header-control-hover``, ``header-control-border``
+     - The information badge beside the title, which is drawn over the banner: its background, its background \
+       under the pointer and its border. Translucent white by default
+   * - ``toolbar-bg``, ``toolbar-line``, ``toolbar-shadow``
+     - Background of the toolbar (``band-dark`` by default), the line under it and its shadow
    * - ``toolbar-text``
      - Text in the toolbar
+   * - ``toolbar-control-text``, ``toolbar-control-bg``, ``toolbar-control-hover``, ``toolbar-control-border``
+     - The home link and the theme chooser on the toolbar: their text (``on-dark`` by default), background, \
+       background under the pointer and border. Translucent white by default
    * - ``logo-bg``, ``logo-filter``
      - Background behind the logo, and a CSS filter for it, for example ``grayscale(1)``
+   * - ``logo-padding``, ``logo-radius``, ``logo-shadow``
+     - The plate behind the logo: the space around the logo, its corner radius and its shadow. For a logo drawn \
+       straight on the banner use ``logo-bg: "transparent"``, ``logo-padding: "0"`` and ``logo-shadow: "none"``
    * - ``tooltip-bg``, ``tooltip-text``
      - Hover tips
    * - ``font``, ``title-font``
      - Fonts of the text, and of the titles
    * - ``radius``
      - Corner radius of cards and tabs
+
+The banner and toolbar of the built-in themes are dark, so everything drawn over them is light by default. A \
+theme with a light banner or toolbar sets the variables above and needs no CSS. The ``format/daylight`` example \
+is such a theme:
+
+.. literalinclude:: ../../../examples/format/daylight/themes.yaml
+    :language: yaml
 
 Any other name is also written as a variable, so ``logo-ink: "#141414"`` can be used in a logo's SVG as \
 ``var(--logo-ink)`` or in the CSS of the format or theme.

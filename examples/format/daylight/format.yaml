@@ -1,0 +1,6 @@
+# Opens on the Daylight theme. The built-in themes are still offered.
+type: "format_definitions"
+data:
+  title: "Daylight"
+  kicker: "Light banner and toolbar"
+  default_theme: "daylight"

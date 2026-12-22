@@ -1,0 +1,8 @@
+type: "workpackages_definitions"
+data:
+  - workpackage: "Nobody Owns This"
+    allocations:
+        - start: "2026-01"
+          end: "2026-06"
+          resource: "Mickey Mouse"
+          allocation: 1.0

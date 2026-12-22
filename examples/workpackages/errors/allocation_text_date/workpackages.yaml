@@ -1,0 +1,11 @@
+# Error case: An allocation with an end written as text, which could be a day or a whole month
+# The report must fail with an error containing: is not a date
+type: "workpackages_definitions"
+data:
+  - workpackage: "Text Date"
+    project: "Project Errors"
+    allocations:
+        - start: "2026-01"
+          end: "March 2026"
+          resource: "Mickey Mouse"
+          allocation: 1.0

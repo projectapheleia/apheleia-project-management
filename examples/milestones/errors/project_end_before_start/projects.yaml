@@ -1,0 +1,7 @@
+# Error case: A project that ends before it starts
+# The report must fail with an error containing: before it starts
+type: "projects_definitions"
+data:
+  - project: "Project Errors"
+    start: "2027-06-01"
+    end: "start - 1 month"

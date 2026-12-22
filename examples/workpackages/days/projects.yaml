@@ -1,0 +1,5 @@
+type: "projects_definitions"
+data:
+  - project: "Project Days"
+    start: "2027-01-01"
+    end: "2027-06-30"
